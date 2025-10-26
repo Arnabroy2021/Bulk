@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Bulk T1 — Quiz</title>
+<style>
+  :root{
+    --bg:#0b1220; --card:#0f1724; --muted:#9aa6b2;
+    --accent:#22c55e; --danger:#ef4444; --primary:#06b6d4;
+  }
+  body{
+    margin:0; font-family:Inter,system-ui,Segoe UI,Arial;
+    background:linear-gradient(180deg,#06121a 0%, #071826 100%); color:#e6eef6;
+    display:flex; align-items:flex-start; justify-content:center; padding:40px;
+  }
+  .wrap{ width:900px; max-width:95%; }
+  header{ text-align:left; margin-bottom:18px; }
+  h1{ margin:0; font-size:1.6rem; color:var(--primary); }
+  p.lead{ margin:6px 0 0; color:var(--muted); }
+
+  .card{ background:var(--card); border-radius:12px; padding:20px; box-shadow:0 8px 30px rgba(2,6,23,0.6); }
+  .q{ margin-top:18px; padding:12px; border-radius:10px; background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent); }
+  .q h3{ margin:0 0 8px 0; font-size:1rem; color:#d9eef7; }
+  .opts{ display:flex; flex-direction:column; gap:8px; }
+  button.opt{
+    border:0; padding:12px 14px; text-align:left; border-radius:8px; cursor:pointer;
+    background:#0f1a26; color:#e6eef6; transition:transform .08s ease, box-shadow .08s;
+    box-shadow: inset 0 -1px 0 rgba(255,255,255,0.02);
+  }
+  button.opt:hover{ transform:translateY(-2px); }
+  button.opt.correct{ background:linear-gradient(90deg, rgba(34,197,94,0.18), rgba(34,197,94,0.06)); box-shadow:0 6px 18px rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.18); color:#eafff0; }
+  button.opt.wrong{ background:linear-gradient(90deg, rgba(239,68,68,0.12), rgba(239,68,68,0.04)); box-shadow:0 6px 18px rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.12); color:#fff6f6; }
+  .foot{ display:flex; justify-content:space-between; align-items:center; margin-top:18px; gap:12px; flex-wrap:wrap; }
+  .score{ font-weight:600; color:var(--primary); }
+  .restart{ background:var(--primary); color:#042027; padding:8px 12px; border-radius:8px; border:0; cursor:pointer; }
+  .meta{ color:var(--muted); font-size:.9rem; margin-top:6px; }
+  @media (max-width:640px){
+    .opts{ gap:6px; }
+    button.opt{ padding:10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Bulk T1 — Deterministic Matching & BULK Net Quiz</h1>
+      <p class="lead">10 questions based on BULK Net order propagation, shard encoding, UDP fan-out, and deterministic matching.</p>
+    </header>
+
+    <div class="card" id="quizCard"></div>
+
+    <div class="foot">
+      <div class="meta">Click an option to reveal the correct answer instantly. Final score appears when all questions are answered.</div>
+      <div>
+        <span class="score" id="scoreDisplay"></span>
+        <button id="restartBtn" class="restart" style="display:none;">Restart Quiz</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const quizData = [
+  {
+    q: "Which erasure-coding technique does BULK Net use to protect order batches?",
+    o: ["Reed–Solomon erasure coding", "RSA-based fragmentation", "Hamming error correction", "Turbo codes"],
+    a: 0
+  },
+  {
+    q: "Approximately how many orders are in a typical BULK Net batch?",
+    o: ["256 orders (~20 KB)", "64 orders (~5 KB)", "1024 orders (~80 KB)", "128 orders (~10 KB)"],
+    a: 0
+  },
+  {
+    q: "Into how many shards is the 20 KB order batch encoded (k = data + parity)?",
+    o: ["8 shards (6 data + 2 parity)", "6 shards (all data)", "4 shards (2 data + 2 parity)", "16 shards (14 data + 2 parity)"],
+    a: 0
+  },
+  {
+    q: "How many shards must a validator receive to reconstruct the original order batch?",
+    o: ["6 shards", "2 shards", "8 shards", "4 shards"],
+    a: 0
+  },
+  {
+    q: "Approximately what is the size of each shard?",
+    o: ["~3 KB per shard", "~24 KB per shard", "~192 KB per shard", "~20 KB per shard"],
+    a: 0
+  },
+  {
+    q: "Which transport does BULK Net use for ultra-low-latency fan-out?",
+    o: ["Raw UDP", "TCP", "HTTP/2", "WebSockets"],
+    a: 0
+  },
+  {
+    q: "In the first hop, Validator A sends shards to how many peers?",
+    o: ["8 peers", "4 peers", "6 peers", "16 peers"],
+    a: 0
+  },
+  {
+    q: "How often does a matching 'tick' occur in BULK Tile?",
+    o: ["Every 20 milliseconds", "Every 100 milliseconds", "Every 1 second", "Every 5 milliseconds"],
+    a: 0
+  },
+  {
+    q: "Which deterministic key is used to sort orders within a tick?",
+    o: ["hash(pubkey ∣ nonce ∣ tick)", "timestamp ∣ orderId", "price ∣ quantity", "hash(sender ∣ timestamp)"],
+    a: 0
+  },
+  {
+    q: "What is the primary benefit of the deterministic matching rule?",
+    o: ["Eliminates front-running and ensures all validators produce the same fills", "Increases shard size", "Elects a central sequencer", "Reduces the number of ticks"],
+    a: 0
+  }
+];
+
+const quizCard = document.getElementById('quizCard');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const restartBtn = document.getElementById('restartBtn');
+let score = 0;
+let answered = 0;
+
+function renderQuiz(){
+  quizCard.innerHTML = '';
+  quizData.forEach((item, idx) => {
+    const block = document.createElement('div');
+    block.className = 'q';
+    const qTitle = document.createElement('h3');
+    qTitle.textContent = `${idx + 1}. ${item.q}`;
+    block.appendChild(qTitle);
+
+    const opts = document.createElement('div');
+    opts.className = 'opts';
+
+    item.o.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'opt';
+      btn.textContent = opt;
+      btn.onclick = () => handleSelect(idx, i, btn);
+      opts.appendChild(btn);
+    });
+
+    block.appendChild(opts);
+    quizCard.appendChild(block);
+  });
+  score = 0; answered = 0;
+  scoreDisplay.textContent = '';
+  restartBtn.style.display = 'none';
+}
+
+function handleSelect(qIndex, optIndex, btn){
+  const container = btn.parentElement;
+  // disable all buttons for this question
+  const buttons = Array.from(container.querySelectorAll('button.opt'));
+  buttons.forEach(b => b.disabled = true);
+
+  const correctIndex = quizData[qIndex].a;
+  if(optIndex === correctIndex){
+    btn.classList.add('correct');
+    score++;
+  } else {
+    btn.classList.add('wrong');
+    // highlight correct
+    buttons[correctIndex].classList.add('correct');
+  }
+  answered++;
+  if(answered === quizData.length){
+    scoreDisplay.textContent = `✅ Final Score: ${score} / ${quizData.length}`;
+    restartBtn.style.display = 'inline-block';
+  } else {
+    scoreDisplay.textContent = `Answered ${answered} / ${quizData.length}`;
+  }
+}
+
+restartBtn.addEventListener('click', () => {
+  renderQuiz();
+});
+
+renderQuiz();
+</script>
+</body>
+</html>
